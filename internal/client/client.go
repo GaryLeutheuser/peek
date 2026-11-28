@@ -27,6 +27,16 @@ import (
 type Client struct {
 	ID    *identity.Identity
 	Store *identity.Store
+	// FindTimeout bounds the network lookup when a peer's last known address
+	// doesn't answer. Default 4s.
+	FindTimeout time.Duration
+}
+
+func (c *Client) findTimeout() time.Duration {
+	if c.FindTimeout > 0 {
+		return c.FindTimeout
+	}
+	return 4 * time.Second
 }
 
 // httpClient talks only to the server whose certificate has fingerprint fp.
@@ -140,7 +150,7 @@ func (c *Client) Pair(ctx context.Context, dev discovery.Device, promptCode func
 	if name == "" {
 		name = dev.Name
 	}
-	return c.Store.Put(identity.Peer{Name: name, FP: dev.FP, Role: identity.RoleSharer, LastAddr: dev.Addr, PairedAt: time.Now()})
+	return c.Store.Put(identity.Peer{Name: name, FP: dev.FP, Role: identity.RoleSharer, OS: dev.OS, LastAddr: dev.Addr, PairedAt: time.Now()})
 }
 
 // withPeer runs f against p, trying its last known address first and then
@@ -153,15 +163,97 @@ func (c *Client) withPeer(ctx context.Context, p identity.Peer, timeout time.Dur
 			return err
 		}
 	}
-	dev, ok := discovery.Find(ctx, p.FP, 4*time.Second)
+	dev, ok := discovery.Find(ctx, p.FP, c.findTimeout())
 	if !ok {
-		return fmt.Errorf("%s is not reachable: is `peek share` running on it, and are both machines on the same network?", p.Name)
+		return &OfflineError{Name: p.Name}
 	}
-	if dev.Addr != p.LastAddr {
+	if dev.Addr != p.LastAddr || (dev.OS != "" && dev.OS != p.OS) {
 		p.LastAddr = dev.Addr
+		if dev.OS != "" {
+			p.OS = dev.OS
+		}
 		_ = c.Store.Put(p)
 	}
 	return f("https://"+dev.Addr, hc)
+}
+
+// ResolveGrace is how long ResolveSharer waits for other screens after the
+// first one answers.
+const ResolveGrace = 1500 * time.Millisecond
+
+// OfflineError means a paired screen couldn't be reached.
+type OfflineError struct{ Name string }
+
+func (e *OfflineError) Error() string {
+	return e.Name + " is not reachable: is `peek share` running on it, and are both machines on the same network?"
+}
+
+// ResolveSharer picks the paired screen a request means. A non-empty query
+// must match a paired screen. An empty query means "the one that's on": if
+// exactly one screen is paired it is used; if several are, they are checked
+// in parallel and the single online one is used (the common dual-boot case,
+// where each OS on the same PC is a separate pairing).
+func (c *Client) ResolveSharer(ctx context.Context, query string) (identity.Peer, error) {
+	peers, err := c.Store.Sharers(query)
+	if err != nil {
+		return identity.Peer{}, err
+	}
+	switch {
+	case len(peers) == 1:
+		return peers[0], nil
+	case len(peers) == 0 && query == "":
+		return identity.Peer{}, errors.New("no paired screens yet: run `peek pair <device>`")
+	case len(peers) == 0:
+		return identity.Peer{}, fmt.Errorf("no paired screen named %q", query)
+	}
+
+	// Probe all in parallel. Once one answers, give the rest only a short
+	// grace period: an offline screen otherwise costs a full dial timeout plus
+	// a network lookup, and the usual answer is "only one is on".
+	probeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type res struct {
+		i  int
+		ok bool
+	}
+	done := make(chan res, len(peers)) // buffered: late probes never block
+	for i, p := range peers {
+		go func() {
+			_, err := c.Displays(probeCtx, p)
+			done <- res{i, err == nil}
+		}()
+	}
+	var up []identity.Peer
+	var grace <-chan time.Time
+wait:
+	for range peers {
+		select {
+		case r := <-done:
+			if r.ok {
+				up = append(up, peers[r.i])
+				if grace == nil {
+					grace = time.After(ResolveGrace)
+				}
+			}
+		case <-grace:
+			break wait
+		}
+	}
+	names := func(ps []identity.Peer) string {
+		n := make([]string, len(ps))
+		for i, p := range ps {
+			n[i] = p.Name
+		}
+		return strings.Join(n, ", ")
+	}
+	switch len(up) {
+	case 1:
+		return up[0], nil
+	case 0:
+		return identity.Peer{}, fmt.Errorf("none of your paired screens (%s) is reachable: start `peek share` on the one you want", names(peers))
+	default:
+		return identity.Peer{}, fmt.Errorf("several paired screens are online (%s): say which one", names(up))
+	}
 }
 
 // isNetErr reports whether err means "couldn't reach the right device at that

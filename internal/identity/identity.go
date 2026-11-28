@@ -127,6 +127,7 @@ type Peer struct {
 	Name     string    `json:"name"`
 	FP       string    `json:"fingerprint"`
 	Role     Role      `json:"role"`
+	OS       string    `json:"os,omitempty"` // as advertised: windows, linux, darwin
 	LastAddr string    `json:"last_addr,omitempty"`
 	PairedAt time.Time `json:"paired_at"`
 }
@@ -233,12 +234,12 @@ func Matches(p Peer, query string) bool {
 	return strings.EqualFold(p.Name, q) || (len(q) >= 6 && strings.HasPrefix(p.FP, q))
 }
 
-// FindSharer resolves a query to one paired sharer. An empty query works when
-// exactly one sharer is paired.
-func (s *Store) FindSharer(query string) (Peer, error) {
+// Sharers returns paired screens matching query (all of them if query is
+// empty).
+func (s *Store) Sharers(query string) ([]Peer, error) {
 	ps, err := s.List()
 	if err != nil {
-		return Peer{}, err
+		return nil, err
 	}
 	var hits []Peer
 	for _, p := range ps {
@@ -246,18 +247,5 @@ func (s *Store) FindSharer(query string) (Peer, error) {
 			hits = append(hits, p)
 		}
 	}
-	switch {
-	case len(hits) == 1:
-		return hits[0], nil
-	case len(hits) == 0 && query == "":
-		return Peer{}, errors.New("no paired screens yet: run `peek pair <device>`")
-	case len(hits) == 0:
-		return Peer{}, fmt.Errorf("no paired screen named %q", query)
-	default:
-		names := make([]string, len(hits))
-		for i, h := range hits {
-			names[i] = h.Name
-		}
-		return Peer{}, fmt.Errorf("several paired screens (%s): say which one", strings.Join(names, ", "))
-	}
+	return hits, nil
 }

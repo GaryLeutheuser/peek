@@ -31,7 +31,7 @@ import (
 	"github.com/GaryLeutheuser/peek/internal/server"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 const usage = `peek: let an AI agent look at (never control) another computer's screen.
 
@@ -41,7 +41,8 @@ On the computer whose screen should be visible:
 On the computer running the agent:
   peek devices               list screens found on the network
   peek pair <device>         pair with a screen (type the code it shows)
-  peek shot [device]         save a screenshot (-o file, -d display, -crop x,y,w,h)
+  peek shot [device]         save a screenshot (-o file, -d display, -crop x,y,w,h);
+                             without a device, uses whichever paired screen is online
   peek mcp                   run the MCP server (claude mcp add peek -- peek mcp)
 
 Either side:
@@ -221,8 +222,12 @@ func cmdDevices(args []string) error {
 		}
 		shown++
 		status := "not paired"
-		if _, ok := store.Get(d.FP, identity.RoleSharer); ok {
+		if p, ok := store.Get(d.FP, identity.RoleSharer); ok {
 			status = "paired"
+			if p.OS != d.OS || p.LastAddr != d.Addr { // keep OS and address fresh
+				p.OS, p.LastAddr = d.OS, d.Addr
+				_ = store.Put(p)
+			}
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", d.Name, d.OS, d.Addr, status)
 	}
@@ -356,11 +361,11 @@ func cmdShot(args []string) error {
 	if err != nil {
 		return err
 	}
-	p, err := store.FindSharer(strings.Join(pos, " "))
+	c := &client.Client{ID: id, Store: store}
+	p, err := c.ResolveSharer(context.Background(), strings.Join(pos, " "))
 	if err != nil {
 		return err
 	}
-	c := &client.Client{ID: id, Store: store}
 	shot, err := c.Capture(context.Background(), p, client.ShotRequest{Display: *display, MaxEdge: *maxEdge, Format: f, Crop: *crop})
 	if err != nil {
 		return err
@@ -396,13 +401,17 @@ func cmdPaired(args []string) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 2, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tRELATIONSHIP\tFINGERPRINT\tPAIRED")
+	fmt.Fprintln(tw, "NAME\tOS\tRELATIONSHIP\tFINGERPRINT\tPAIRED")
 	for _, p := range ps {
 		rel := "can see this screen"
 		if p.Role == identity.RoleSharer {
 			rel = "screen you can see"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", p.Name, rel, identity.Short(p.FP), p.PairedAt.Format("2006-01-02"))
+		osName := p.OS
+		if osName == "" {
+			osName = "-"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", p.Name, osName, rel, identity.Short(p.FP), p.PairedAt.Format("2006-01-02"))
 	}
 	return tw.Flush()
 }

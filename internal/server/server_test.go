@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/GaryLeutheuser/peek/internal/capture"
 	"github.com/GaryLeutheuser/peek/internal/client"
@@ -95,11 +96,11 @@ func TestPairThenCapture(t *testing.T) {
 	if _, ok := sh.store.Get(v.id.FP, identity.RoleViewer); !ok {
 		t.Fatal("sharer did not pin viewer")
 	}
-	p, err := v.store.FindSharer("")
+	c := &client.Client{ID: v.id, Store: v.store}
+	p, err := c.ResolveSharer(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &client.Client{ID: v.id, Store: v.store}
 	shot, err := c.Capture(context.Background(), p, client.ShotRequest{MaxEdge: 1568, Format: "jpeg"})
 	if err != nil {
 		t.Fatalf("capture: %v", err)
@@ -186,5 +187,67 @@ func TestPinnedFingerprintMismatch(t *testing.T) {
 	peer := identity.Peer{Name: "pc", FP: sh.id.FP, Role: identity.RoleSharer, LastAddr: addr}
 	if _, err := c.Capture(context.Background(), peer, client.ShotRequest{}); err == nil {
 		t.Fatal("client talked to a server with the wrong certificate")
+	}
+}
+
+// trust pins v and sh to each other directly (as a completed pairing would).
+func trust(t *testing.T, v, sh side, name, addr string) {
+	t.Helper()
+	if err := sh.store.Put(identity.Peer{Name: "laptop", FP: v.id.FP, Role: identity.RoleViewer}); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.store.Put(identity.Peer{Name: name, FP: sh.id.FP, Role: identity.RoleSharer, LastAddr: addr}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// deadAddr returns a loopback address with nothing listening.
+func deadAddr(t *testing.T) string {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	return addr
+}
+
+func TestResolvePicksTheOnlineScreen(t *testing.T) {
+	v, linux, windows := newSide(t, "laptop"), newSide(t, "fedora"), newSide(t, "bigsquirrel")
+	_, addr, _ := start(t, linux, false)
+	trust(t, v, linux, "fedora", addr)
+	trust(t, v, windows, "BigSquirrel", deadAddr(t)) // the other OS on a dual-boot PC
+	c := &client.Client{ID: v.id, Store: v.store, FindTimeout: 200 * time.Millisecond}
+
+	p, err := c.ResolveSharer(context.Background(), "")
+	if err != nil || p.Name != "fedora" {
+		t.Fatalf("want fedora, got %q, %v", p.Name, err)
+	}
+	// Naming a screen skips the online check, even if it's offline.
+	if p, err := c.ResolveSharer(context.Background(), "bigsquirrel"); err != nil || p.Name != "BigSquirrel" {
+		t.Fatalf("explicit device: got %q, %v", p.Name, err)
+	}
+	if _, err := c.ResolveSharer(context.Background(), "nope"); err == nil {
+		t.Fatal("unknown device should fail")
+	}
+}
+
+func TestResolveAmbiguousOrNoneOnline(t *testing.T) {
+	v, a, b := newSide(t, "laptop"), newSide(t, "a"), newSide(t, "b")
+	_, addrA, _ := start(t, a, false)
+	_, addrB, _ := start(t, b, false)
+	trust(t, v, a, "a", addrA)
+	trust(t, v, b, "b", addrB)
+	c := &client.Client{ID: v.id, Store: v.store, FindTimeout: 200 * time.Millisecond}
+	if _, err := c.ResolveSharer(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "several") {
+		t.Fatalf("both online: want 'several' error, got %v", err)
+	}
+
+	v2, x, y := newSide(t, "laptop2"), newSide(t, "x"), newSide(t, "y")
+	trust(t, v2, x, "x", deadAddr(t))
+	trust(t, v2, y, "y", deadAddr(t))
+	c2 := &client.Client{ID: v2.id, Store: v2.store, FindTimeout: 200 * time.Millisecond}
+	if _, err := c2.ResolveSharer(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "reachable") {
+		t.Fatalf("none online: want unreachable error, got %v", err)
 	}
 }

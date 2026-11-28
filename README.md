@@ -89,8 +89,8 @@ On Windows, use the `.exe` path with escaped backslashes, e.g. `"C:\\Tools\\peek
 
 ### MCP tools
 
-- `list_screens`: paired screens, online status, displays.
-- `look_at_screen {device?, display?, detail?: "normal"|"high", crop?: {x,y,w,h}}`: returns a screenshot. Defaults to the only paired screen, primary display, longest edge 1568px as JPEG. `crop` takes fractions of the screen, for zooming in on small text.
+- `list_screens`: paired screens, their OS, online status, displays. The `look_at_screen` description also names the paired screens, so the agent can match "my Windows install" to a device without an extra call.
+- `look_at_screen {device?, display?, detail?: "normal"|"high", crop?: {x,y,w,h}}`: returns a screenshot. Without `device`, uses whichever paired screen is online (handy for a dual-boot PC paired once per OS), primary display, longest edge 1568px as JPEG. `crop` takes fractions of the screen, for zooming in on small text.
 
 Both tools are marked read-only (`readOnlyHint`), so clients that auto-approve read-only tools won't prompt for them.
 
