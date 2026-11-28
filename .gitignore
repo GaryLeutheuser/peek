@@ -1,0 +1,5 @@
+bin/
+dist/
+*.jpg
+*.png
+.DS_Store
