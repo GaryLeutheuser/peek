@@ -49,10 +49,50 @@ peek whoami
 ```
 `PEEK_HOME` overrides the config directory and `PEEK_NAME` the device name.
 
-## MCP tools
+## Using it with an AI agent (MCP)
+
+`peek mcp` is a standard [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. Register it with your agent on the **viewer** machine, the one you pair from. The agent starts it on demand; you don't run it yourself. Use the absolute path to the binary, and pair at least once first.
+
+**Claude Code**
+```sh
+claude mcp add -s user peek -- /absolute/path/to/peek mcp   # -s user: available in every project
+claude mcp get peek                                          # should say ✔ Connected
+```
+Restart any open Claude Code sessions to pick it up. To remove it: `claude mcp remove peek -s user`.
+
+**Claude Desktop, Cursor and other clients that use an `mcpServers` JSON config**
+(Claude Desktop: `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Cursor: `~/.cursor/mcp.json`.)
+```json
+{
+  "mcpServers": {
+    "peek": { "command": "/absolute/path/to/peek", "args": ["mcp"] }
+  }
+}
+```
+
+**VS Code (Copilot agent mode)**: `.vscode/mcp.json`
+```json
+{
+  "servers": {
+    "peek": { "type": "stdio", "command": "/absolute/path/to/peek", "args": ["mcp"] }
+  }
+}
+```
+
+On Windows, use the `.exe` path with escaped backslashes, e.g. `"C:\\Tools\\peek.exe"`.
+
+**Your own agent:** any MCP client library can launch `peek mcp` as a subprocess and call the tools below. Without MCP, `peek shot -o file.jpg` is a scriptable fallback: it writes the image to a file and exits non-zero on failure.
+
+**Using it:** just ask, e.g. "look at my screen", "what's this error on my PC?", "zoom into the top-right of my screen". The tool descriptions tell the agent to capture only when a question needs it, and the sharer notifies you on every capture.
+
+**Troubleshooting:** if the agent says a screen is unreachable, check that `peek share` is running on the other computer and that `peek shot` works from a terminal on this one. The MCP server uses the same pairings (`peek paired`).
+
+### MCP tools
 
 - `list_screens`: paired screens, online status, displays.
 - `look_at_screen {device?, display?, detail?: "normal"|"high", crop?: {x,y,w,h}}`: returns a screenshot. Defaults to the only paired screen, primary display, longest edge 1568px as JPEG. `crop` takes fractions of the screen, for zooming in on small text.
+
+Both tools are marked read-only (`readOnlyHint`), so clients that auto-approve read-only tools won't prompt for them.
 
 ## Security model
 
