@@ -11,8 +11,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"peek/internal/client"
-	"peek/internal/identity"
+	"github.com/GaryLeutheuser/peek/internal/client"
+	"github.com/GaryLeutheuser/peek/internal/identity"
 )
 
 const lookDesc = `Take a screenshot of the user's other computer (a paired screen) and see what is on it.

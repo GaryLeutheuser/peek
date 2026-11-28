@@ -22,13 +22,13 @@ import (
 
 	"github.com/gen2brain/beeep"
 
-	"peek/internal/capture"
-	"peek/internal/client"
-	"peek/internal/discovery"
-	"peek/internal/identity"
-	"peek/internal/mcpserver"
-	"peek/internal/pairing"
-	"peek/internal/server"
+	"github.com/GaryLeutheuser/peek/internal/capture"
+	"github.com/GaryLeutheuser/peek/internal/client"
+	"github.com/GaryLeutheuser/peek/internal/discovery"
+	"github.com/GaryLeutheuser/peek/internal/identity"
+	"github.com/GaryLeutheuser/peek/internal/mcpserver"
+	"github.com/GaryLeutheuser/peek/internal/pairing"
+	"github.com/GaryLeutheuser/peek/internal/server"
 )
 
 const version = "0.1.0"

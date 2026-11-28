@@ -118,3 +118,9 @@ Both tools are marked read-only (`readOnlyHint`), so clients that auto-approve r
 make test   # unit and end-to-end tests (pairing, pinning, revocation)
 make dist   # cross-compile all platforms into dist/ (CGO_ENABLED=0)
 ```
+
+## License
+
+Copyright © 2026 Gary Leutheuser. All rights reserved.
+
+The source is published for reference only. No license is granted to use, copy, modify or distribute it. Ask if you'd like to use it.

@@ -17,11 +17,11 @@ import (
 	"strings"
 	"time"
 
-	"peek/internal/capture"
-	"peek/internal/discovery"
-	"peek/internal/identity"
-	"peek/internal/pairing"
-	"peek/internal/server"
+	"github.com/GaryLeutheuser/peek/internal/capture"
+	"github.com/GaryLeutheuser/peek/internal/discovery"
+	"github.com/GaryLeutheuser/peek/internal/identity"
+	"github.com/GaryLeutheuser/peek/internal/pairing"
+	"github.com/GaryLeutheuser/peek/internal/server"
 )
 
 type Client struct {

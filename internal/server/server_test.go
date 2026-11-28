@@ -11,11 +11,11 @@ import (
 	"strings"
 	"testing"
 
-	"peek/internal/capture"
-	"peek/internal/client"
-	"peek/internal/discovery"
-	"peek/internal/identity"
-	"peek/internal/server"
+	"github.com/GaryLeutheuser/peek/internal/capture"
+	"github.com/GaryLeutheuser/peek/internal/client"
+	"github.com/GaryLeutheuser/peek/internal/discovery"
+	"github.com/GaryLeutheuser/peek/internal/identity"
+	"github.com/GaryLeutheuser/peek/internal/server"
 )
 
 type side struct {

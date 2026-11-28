@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"peek/internal/capture"
-	"peek/internal/identity"
-	"peek/internal/pairing"
+	"github.com/GaryLeutheuser/peek/internal/capture"
+	"github.com/GaryLeutheuser/peek/internal/identity"
+	"github.com/GaryLeutheuser/peek/internal/pairing"
 )
 
 const DefaultPort = 47821

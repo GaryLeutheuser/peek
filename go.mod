@@ -1,4 +1,4 @@
-module peek
+module github.com/GaryLeutheuser/peek
 
 go 1.27.4
 
